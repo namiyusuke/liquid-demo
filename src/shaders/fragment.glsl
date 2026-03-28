@@ -2,6 +2,7 @@ precision highp float;
 
 uniform sampler2D tMap;
 uniform float uHover;
+uniform float uHoverX;
 uniform float uReveal;
 uniform float uTime;
 uniform vec2 uMouse;
@@ -25,11 +26,11 @@ vec2 applyMSDFLiquid(vec2 uv, vec2 mouseLocal, float hover, float reveal) {
     float hoverInfluence = (0.2 * pow(1.0 - abs(localMouseX * (2.0 - abs(localMouseX * -1.0))), 2.0));
     float hoverDistort = hoverDistortStrength * (-0.01) * hoverInfluence * (hover * 40.0);
 
-    float virtualMouseX = mix(-0.5, 1.5, reveal);
-    float baseWave = sin(uv.x * uWaveFreq - reveal * uWaveSpeed);
+    float virtualMouseX = mix(-0.5, 1.5, uHoverX);
+    float baseWave = sin(uv.x * uWaveFreq - uHoverX * uWaveSpeed);
     float sharpWave = tan(pow(baseWave * 0.5 + 0.5, 4.0) * 1.5);
     float waveMask = smoothstep(-0.4, 0.0, uv.x - virtualMouseX) * smoothstep(0.2, 0.0, virtualMouseX - uv.x);
-    waveMask *= smoothstep(1.0, 0.9, reveal);
+    waveMask *= smoothstep(1.0, 0.9, uHoverX);
     float revealDistort = sharpWave * 0.015 * waveMask;
 
     float distBehind = virtualMouseX - uv.x;
@@ -39,7 +40,7 @@ vec2 applyMSDFLiquid(vec2 uv, vec2 mouseLocal, float hover, float reveal) {
         float freq = uWaveFreqs;
         float amp = uWaveAmp;
         bounce = amp * exp(-decay * distBehind) * -cos(freq * distBehind * 3.14159);
-        bounce *= smoothstep(1.0, 0.9, reveal);
+        bounce *= smoothstep(1.0, 0.9, uHoverX);
     }
 
     float hideMask = smoothstep(-0.05, 0.05, uv.x - virtualMouseX);
@@ -87,7 +88,7 @@ void main() {
     if (alpha < 0.3) discard;
 
     // 色：通常色 → ホバー色のブレンド（元コードと同じロジック）
-    vec3 baseColor = vec3(0.85, 0.85, 0.85);
+    vec3 baseColor = vec3(0.0, 0.0, 0.0);
     float hoverBounce = max(0.0, uHover);
     vec3 finalRGB = mix(baseColor, uHoverColor, hoverBounce);
 

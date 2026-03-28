@@ -9,7 +9,7 @@ import vertexShader from './shaders/vertex.glsl';
    Canvas に1文字描画 → Three.js テクスチャに変換
    ================================================================ */
 function createCharTexture(char, fontSize) {
-  const size = 208;
+  const size = fontSize * 1.35;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -20,7 +20,6 @@ function createCharTexture(char, fontSize) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(char, size / 2, size / 2);
-
   // インク領域（文字が実際に描画されたピクセル範囲）を計測
   const imgData = ctx.getImageData(0, 0, size, size);
   const d = imgData.data;
@@ -40,11 +39,7 @@ function createCharTexture(char, fontSize) {
   tex.flipY = false;
   tex.needsUpdate = true;
 
-  return {
-    tex,
-    inkWidthPx: maxX - minX + 1,
-    inkHeightPx: maxY - minY + 1,
-  };
+  return { tex, size };
 }
 
 /* ================================================================
@@ -59,7 +54,7 @@ camera.position.z = 1;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setClearColor(0x0a0a0a, 1);
+renderer.setClearColor(0xffffff, 1);
 container.appendChild(renderer.domElement);
 
 await document.fonts.ready;
@@ -73,12 +68,11 @@ const H = window.innerHeight;
 const aspect = W / H;
 
 // 一文字だけ生成
-const { tex, inkWidthPx, inkHeightPx } = createCharTexture('A', 210);
+const { tex, size: canvasSize } = createCharTexture('AB', 400);
 
-// 画面上での文字の高さ（正規化座標）
-const charScreenH = .42;
-// アスペクト比を保って幅を計算
-const charScreenW = charScreenH * (inkWidthPx / inkHeightPx) / aspect;
+// キャンバスは正方形なので、rectも正方形にする（テクスチャと一致）
+const charScreenH = canvasSize / H;
+const charScreenW = charScreenH / aspect;
 
 // 画面中央に配置
 const charX = 0.5 - charScreenW / 2;
@@ -94,6 +88,7 @@ const rect = new THREE.Vector4(charX, charY, charScreenW, charScreenH);
 const uniforms = {
   tMap:        { value: tex },           // 文字テクスチャ
   uHover:      { value: 0.0 },          // ホバー量（バネ補間後）
+  uHoverX:     { value: 0.0 },          // 文字内マウスX位置 0〜1
   uReveal:     { value: 1.0 },          // 出現アニメ進行度 0→1
   uTime:       { value: 0.0 },          // 経過時間
   uMouse:      { value: new THREE.Vector2(0.5, 0.5) }, // マウス座標（正規化）
@@ -104,7 +99,7 @@ const uniforms = {
   uWaveSpeed:  { value: 30.0 },         // 液体波の速度
   uWaveFreqs:  { value: 25.0 },         // バウンス周波数
   uWaveDecay:  { value: 12.0 },         // バウンス減衰
-  uWaveAmp:    { value: 0.2 },          // バウンス振幅
+  uWaveAmp:    { value: 0.5 },          // バウンス振幅
 };
 
 const material = new THREE.ShaderMaterial({
@@ -134,10 +129,13 @@ window.addEventListener('mousemove', (e) => {
 
   uniforms.uMouse.value.set(mx, my);
 
-  // マウスが文字の矩形（＋余白）内にあるか判定
-  const margin = 0.;
-  const inX = mx >= rect.x - margin && mx <= rect.x + rect.z + margin;
-  const inY = my >= rect.y - margin && my <= rect.y + rect.w + margin;
+  // マウスのX位置を文字内で0〜1にマッピング
+  const hoverX = Math.max(0, Math.min(1, (mx - rect.x) / rect.z));
+  uniforms.uHoverX.value = hoverX;
+
+  // マウスが文字の矩形内にあるか判定
+  const inX = mx >= rect.x && mx <= rect.x + rect.z;
+  const inY = my >= rect.y && my <= rect.y + rect.w;
   hoverTarget = (inX && inY) ? 1.0 : 0.0;
 });
 
@@ -154,8 +152,8 @@ const params = {
 };
 
 const gui = new GUI({ title: 'Shader Parameters' });
-const revealCtrl = gui.add(params, 'reveal', 0, 1, 0.005)
-  .onChange(v => { uniforms.uReveal.value = v; });
+// const revealCtrl = gui.add(params, 'reveal', 0, 1, 0.005)
+//   .onChange(v => { uniforms.uReveal.value = v; });
 gui.add(params, 'waveFreq', 1, 40, 0.5).name('Wave Freq')
   .onChange(v => { uniforms.uWaveFreq.value = v; });
 gui.add(params, 'waveSpeed', 1, 60, 0.5).name('Wave Speed')
@@ -190,7 +188,7 @@ const actions = {
   },
 };
 
-gui.add(actions, 'playReveal').name('▶ Play Reveal');
+// gui.add(actions, 'playReveal').name('▶ Play Reveal');
 gui.add(actions, 'reset').name('↺ Reset');
 
 window.addEventListener('resize', () => {
